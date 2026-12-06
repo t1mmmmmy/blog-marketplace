@@ -1,0 +1,28 @@
+# Python and uv
+.venv/
+__pycache__/
+*.py[cod]
+
+# Build artifacts
+/build/
+/dist/
+*.egg-info/
+
+# Tests and code quality tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# PyCharm and Windows
+.idea/
+Thumbs.db
+Desktop.ini
+
