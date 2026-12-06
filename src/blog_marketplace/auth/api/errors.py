@@ -1,0 +1,2 @@
+class RegistrationConflict(Exception):
+    pass
