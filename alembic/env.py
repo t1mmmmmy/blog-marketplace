@@ -4,8 +4,7 @@ from logging.config import fileConfig
 from sqlalchemy import engine_from_config, pool
 
 from alembic import context
-from blog_marketplace.auth.infrastructure.models import Base
-from blog_marketplace.outbox.models import OutboxEvent  # noqa: F401 - registers the table in Base.metadata
+from blog_marketplace.db_base import Base  # noqa: F401 - registers the table in Base.metadata
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

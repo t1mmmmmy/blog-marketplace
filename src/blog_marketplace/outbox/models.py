@@ -6,7 +6,7 @@ from sqlalchemy import DateTime, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from blog_marketplace.auth.infrastructure.models import Base
+from blog_marketplace.db_base import Base
 
 
 class OutboxEvent(Base):
