@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help init up down ps logs migrate revision hooks lint format
+.PHONY: help init up down ps logs migrate revision hooks lint format test
 
 COMPOSE := docker compose
 
@@ -13,6 +13,7 @@ help:
 	@echo make revision  - Generate a migration with MSG="short description"
 	@echo make hooks     - Install the pre-commit Git hook
 	@echo make lint      - Check Python code and formatting
+	@echo make test      - Run tests with temporary PostgreSQL and report coverage
 	@echo make format    - Apply safe Ruff fixes and format Python code
 
 init:
@@ -54,6 +55,9 @@ hooks:
 lint:
 	uv run --locked ruff check .
 	uv run --locked ruff format --check .
+
+test:
+	uv run --locked pytest -q --cov=blog_marketplace --cov-report=term-missing
 
 format:
 	uv run --locked ruff check --fix .
