@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from blog_marketplace.auth.api.errors import InvalidCredentials, RegistrationConflict
 from blog_marketplace.auth.api.schemas import (
@@ -41,3 +41,8 @@ async def login(
         path="/",
     )
     return user
+
+
+@router.get("/me")
+async def me(request: Request):
+    return {"id": request.state.user_id}
