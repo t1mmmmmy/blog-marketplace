@@ -1,16 +1,14 @@
 from asyncio import to_thread
 from uuid import uuid4
 
-from pwdlib import PasswordHash
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from blog_marketplace.auth.api.errors import RegistrationConflict
 from blog_marketplace.auth.api.schemas import UserRegisterRequest, UserResponse
 from blog_marketplace.auth.infrastructure.models import UserModel
+from blog_marketplace.auth.services.passwords import password_hasher
 from blog_marketplace.outbox.models import OutboxEvent
-
-password_hasher = PasswordHash.recommended()
 
 
 async def register_user(

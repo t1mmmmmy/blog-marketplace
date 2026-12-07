@@ -13,3 +13,15 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+class JWTSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    jwt_secret: SecretStr
+    jwt_ttl_seconds: int = 1800
+    jwt_cookie_secure: bool = True
