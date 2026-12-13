@@ -20,6 +20,8 @@ def test_settings():
         env.setenv("JWT_SECRET", secrets.token_hex(32))
         env.setenv("JWT_TTL_SECONDS", "1800")
         env.setenv("JWT_COOKIE_SECURE", "true")
+        env.setenv("MINIO_ROOT_USER", "test-user")
+        env.setenv("MINIO_ROOT_PASSWORD", secrets.token_hex(32))
         yield
 
 
@@ -95,9 +97,13 @@ async def sessions(postgres_url, anyio_backend):
 async def client(anyio_backend):
     from blog_marketplace.app import app
 
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="https://testserver"
-    ) as client:
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="https://testserver",
+        ) as client,
+    ):
         yield client
 
 

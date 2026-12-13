@@ -45,5 +45,6 @@ class StorageSettings(BaseSettings):
 
     minio_root_user: str
     minio_root_password: SecretStr
+    s3_endpoint: str = "http://minio:9000"
     s3_public_endpoint: str = "http://localhost:9000"
     s3_bucket: str = "article-images"

@@ -8,18 +8,19 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "aioboto3>=15.5.0",
     "alembic>=1.20.1",
-    "boto3>=1.44.23",
-    "boto3-stubs~=1.44.23",
     "dramatiq[rabbitmq]>=2.2.1",
     "email-validator>=2.4.0",
     "fastapi>=0.165.2",
     "phonenumbers>=9.0.45",
+    "pillow>=13.0.0",
     "psycopg[binary]>=3.3.9",
     "pwdlib[argon2]>=0.4.2",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "pyjwt>=2.15.1",
+    "python-multipart>=0.0.34",
     "sqlalchemy[asyncio]>=2.1.10",
     "uvicorn>=0.55.0",
 ]
@@ -38,6 +39,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "types-aioboto3[s3]>=15.5.0",
 ]
 
 [tool.ruff.lint]
