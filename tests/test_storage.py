@@ -4,6 +4,13 @@ from unittest.mock import ANY, AsyncMock
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from botocore.exceptions import (
+    ClientError,
+    ConnectionClosedError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+    ReadTimeoutError,
+)
 from fastapi import Request, UploadFile
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
@@ -11,7 +18,11 @@ from starlette.datastructures import Headers
 
 from blog_marketplace.articles.api.dependencies import get_storage
 from blog_marketplace.articles.infrastructure.storage import ArticleStorage
-from blog_marketplace.articles.services.errors import ImageTooLarge, InvalidImage
+from blog_marketplace.articles.services.errors import (
+    ImageTooLarge,
+    InvalidImage,
+    StorageUnavailable,
+)
 
 pytestmark = pytest.mark.anyio
 FIVE_MIB = 5 * 1024 * 1024
@@ -139,7 +150,59 @@ async def test_pillow_decompression_bomb_is_too_large(storage, monkeypatch):
     storage.internal.upload_fileobj.assert_not_called()
 
 
-async def test_upload_propagates_storage_failure(storage):
+@pytest.mark.parametrize(
+    "error_type",
+    [
+        EndpointConnectionError,
+        ConnectTimeoutError,
+        ReadTimeoutError,
+        ConnectionClosedError,
+    ],
+)
+async def test_upload_translates_connection_failures(storage, error_type):
+    failure = error_type(endpoint_url="http://minio:9000")
+    storage.internal.upload_fileobj.side_effect = failure
+
+    with pytest.raises(StorageUnavailable) as caught:
+        await storage.upload_image(upload(image_bytes("PNG")))
+
+    assert caught.value.__cause__ is failure
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+async def test_delete_translates_temporary_s3_errors(storage, status):
+    failure = ClientError(
+        {"ResponseMetadata": {"HTTPStatusCode": status}}, "DeleteObject"
+    )
+    storage.internal.delete_object.side_effect = failure
+
+    with pytest.raises(StorageUnavailable) as caught:
+        await storage.delete_image("articles/photo.png")
+
+    assert caught.value.__cause__ is failure
+    storage.internal.delete_object.assert_awaited_once_with(
+        Bucket=storage.bucket, Key="articles/photo.png"
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [(400, "InvalidRequest"), (403, "AccessDenied"), (404, "NoSuchBucket")],
+)
+async def test_permanent_s3_errors_keep_the_original_exception(storage, status, code):
+    failure = ClientError(
+        {"Error": {"Code": code}, "ResponseMetadata": {"HTTPStatusCode": status}},
+        "PutObject",
+    )
+    storage.internal.upload_fileobj.side_effect = failure
+
+    with pytest.raises(ClientError) as caught:
+        await storage.upload_image(upload(image_bytes("JPEG")))
+
+    assert caught.value is failure
+
+
+async def test_upload_propagates_unrelated_errors(storage):
     storage.internal.upload_fileobj.side_effect = ConnectionError("S3 unavailable")
     with pytest.raises(ConnectionError, match="S3 unavailable"):
         await storage.upload_image(upload(image_bytes("JPEG")))

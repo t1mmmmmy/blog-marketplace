@@ -1,13 +1,25 @@
 from asyncio import to_thread
+from contextlib import contextmanager
 from dataclasses import dataclass
 from io import BytesIO
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+from botocore.exceptions import (
+    ClientError,
+    ConnectionClosedError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+    ReadTimeoutError,
+)
 from fastapi import UploadFile
 from PIL import Image
 
-from blog_marketplace.articles.services.errors import ImageTooLarge, InvalidImage
+from blog_marketplace.articles.services.errors import (
+    ImageTooLarge,
+    InvalidImage,
+    StorageUnavailable,
+)
 
 if TYPE_CHECKING:
     from types_aiobotocore_s3 import S3Client
@@ -20,6 +32,26 @@ IMAGE_TYPES = {
     "PNG": ("png", "image/png"),
     "WEBP": ("webp", "image/webp"),
 }
+
+
+@contextmanager
+def _handle_storage_errors():
+    try:
+        yield
+    except (
+        EndpointConnectionError,
+        ConnectionClosedError,
+        ReadTimeoutError,
+        ConnectTimeoutError,
+    ) as e:
+        raise StorageUnavailable("Хранилище изображений временно недоступно") from e
+    except ClientError as e:
+        status_code = e.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+
+        if status_code in {429, 500, 502, 503, 504}:
+            raise StorageUnavailable("Хранилище временно недоступно") from e
+
+        raise
 
 
 @dataclass
@@ -54,12 +86,13 @@ class ArticleStorage:
 
         image_key = f"articles/{uuid4().hex}.{extension}"
 
-        await self.internal.upload_fileobj(
-            Fileobj=BytesIO(data),
-            Bucket=self.bucket,
-            Key=image_key,
-            ExtraArgs={"ContentType": content_type},
-        )
+        with _handle_storage_errors():
+            await self.internal.upload_fileobj(
+                Fileobj=BytesIO(data),
+                Bucket=self.bucket,
+                Key=image_key,
+                ExtraArgs={"ContentType": content_type},
+            )
 
         return image_key
 
@@ -69,3 +102,7 @@ class ArticleStorage:
             Params={"Bucket": self.bucket, "Key": image_key},
             ExpiresIn=900,
         )
+
+    async def delete_image(self, image_key: str) -> None:
+        with _handle_storage_errors():
+            await self.internal.delete_object(Bucket=self.bucket, Key=image_key)

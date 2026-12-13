@@ -9,6 +9,7 @@ from starlette import status
 
 from blog_marketplace.articles.api.router import router as article_router
 from blog_marketplace.articles.infrastructure.storage import ArticleStorage
+from blog_marketplace.articles.services.errors import StorageUnavailable
 from blog_marketplace.auth.api.middleware import authenticate_request
 from blog_marketplace.auth.api.router import router as auth_router
 from blog_marketplace.config import StorageSettings
@@ -27,6 +28,12 @@ async def lifespan(app: FastAPI):
     config = Config(
         signature_version="s3v4",
         s3={"addressing_style": "path"},
+        connect_timeout=3,
+        read_timeout=10,
+        retries={
+            "mode": "standard",
+            "total_max_attempts": 2,
+        },
     )
 
     async with (
@@ -72,4 +79,15 @@ async def validation_exception_handler(
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={"detail": clean_errors},
+    )
+
+
+@app.exception_handler(StorageUnavailable)
+async def storage_unavailable_exception_handler(
+    request: Request,
+    exc: StorageUnavailable,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": str(exc)},
     )

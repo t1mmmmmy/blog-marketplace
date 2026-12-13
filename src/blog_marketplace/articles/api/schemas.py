@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 
 class CategoryCreateSchema(BaseModel):
@@ -15,12 +15,24 @@ class CategoryResponse(BaseModel):
 
 
 class ArticleCreateSchema(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, str_min_length=1)
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        str_min_length=1,
+    )
 
     title: str
     description: str | None = None
     text: str
     category_id: UUID
+
+    @model_validator(mode="before")
+    @classmethod
+    def check_null_bytes(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            for field, value in data.items():
+                if isinstance(value, str) and "\x00" in value:
+                    raise ValueError(f"Поле {field} содержит недопустимый символ")
+        return data
 
 
 class ArticleResponse(BaseModel):

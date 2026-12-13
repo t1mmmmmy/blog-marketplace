@@ -22,6 +22,9 @@ def test_settings():
         env.setenv("JWT_COOKIE_SECURE", "true")
         env.setenv("MINIO_ROOT_USER", "test-user")
         env.setenv("MINIO_ROOT_PASSWORD", secrets.token_hex(32))
+        env.setenv("S3_ENDPOINT", "http://127.0.0.1:1")
+        env.setenv("S3_PUBLIC_ENDPOINT", "https://images.example.org")
+        env.setenv("S3_BUCKET", "test-images")
         yield
 
 
@@ -121,6 +124,16 @@ async def db_client(client, sessions):
         yield client
     finally:
         del app.dependency_overrides[get_session]
+
+
+@pytest.fixture
+async def authenticated_client(db_client, registration):
+    profile = await db_client.post("/register", json=registration)
+    assert profile.status_code == 201
+    credentials = {key: registration[key] for key in ("email", "password")}
+    login = await db_client.post("/login", json=credentials)
+    assert login.status_code == 200
+    return db_client
 
 
 @pytest.fixture

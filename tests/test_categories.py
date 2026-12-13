@@ -11,16 +11,6 @@ from blog_marketplace.articles.services.errors import CategoryConflict
 pytestmark = pytest.mark.anyio
 
 
-@pytest.fixture
-async def authenticated_client(db_client, registration):
-    profile = await db_client.post("/register", json=registration)
-    assert profile.status_code == 201
-    credentials = {key: registration[key] for key in ("email", "password")}
-    login = await db_client.post("/login", json=credentials)
-    assert login.status_code == 200
-    return db_client
-
-
 async def post_category(client, name):
     response = await client.post("/categories", json={"name": name})
     assert response.status_code == 201

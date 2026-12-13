@@ -1,8 +1,16 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
 
-from blog_marketplace.articles.api.schemas import CategoryCreateSchema, CategoryResponse
+from blog_marketplace.articles.api.dependencies import StorageDep
+from blog_marketplace.articles.api.schemas import (
+    ArticleCreateSchema,
+    ArticleResponse,
+    CategoryCreateSchema,
+    CategoryResponse,
+)
+from blog_marketplace.articles.services.articles import create_article
 from blog_marketplace.articles.services.categories import (
     create_category,
     get_categories,
@@ -10,6 +18,9 @@ from blog_marketplace.articles.services.categories import (
 )
 from blog_marketplace.articles.services.errors import (
     CategoryConflict,
+    CategoryNotFound,
+    ImageTooLarge,
+    InvalidImage,
 )
 from blog_marketplace.database import SessionDep
 
@@ -35,3 +46,27 @@ async def get_category(category_id: UUID, session: SessionDep):
     if result is None:
         raise HTTPException(status_code=404)
     return result
+
+
+@router.post("/articles", response_model=ArticleResponse, status_code=201)
+async def create_new_article(
+    request: Request,
+    data: Annotated[ArticleCreateSchema, Form()],
+    image: UploadFile,
+    session: SessionDep,
+    storage: StorageDep,
+):
+    try:
+        return await create_article(
+            data=data,
+            image=image,
+            author_id=request.state.user_id,
+            session=session,
+            storage=storage,
+        )
+    except CategoryNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ImageTooLarge as e:
+        raise HTTPException(status_code=413, detail=str(e)) from e
+    except InvalidImage as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
