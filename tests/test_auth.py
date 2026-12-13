@@ -92,6 +92,19 @@ async def test_invalid_credentials(db_client, registration):
         assert response.json() == {"detail": "Неверный email или пароль"}
 
 
+def validation_errors(response, *passwords):
+    assert response.status_code == 422
+    for password in passwords:
+        assert password not in response.text
+    body = response.json()
+    assert set(body) == {"detail"}
+    assert body["detail"]
+    for error in body["detail"]:
+        assert set(error) == {"loc", "msg", "type"}
+        assert error["msg"] and error["type"]
+    return body["detail"]
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -99,14 +112,57 @@ async def test_invalid_credentials(db_client, registration):
         ("email", "broken"),
         ("phone", "x"),
         ("phone", "123"),
-        ("password", "short"),
+        ("password", "pS5!!"),
         ("password", "x" * 65),
-        ("password_confirmation", "different-password"),
+        ("password_confirmation", "cF9!!"),
     ],
 )
 async def test_invalid_registration(client, registration, field, value):
-    response = await client.post("/register", json=registration | {field: value})
-    assert response.status_code == 422
+    payload = registration | {field: value}
+    response = await client.post("/register", json=payload)
+    (error,) = validation_errors(
+        response, payload["password"], payload["password_confirmation"]
+    )
+    assert error["loc"] == ["body", field]
+
+
+async def test_password_mismatch_hides_both_passwords(client, registration):
+    payload = registration | {"password_confirmation": "different-password"}
+    response = await client.post("/register", json=payload)
+    (error,) = validation_errors(
+        response, payload["password"], payload["password_confirmation"]
+    )
+    assert error["loc"] == ["body"]
+    assert "Пароли не совпадают" in error["msg"]
+
+
+async def test_registration_returns_all_invalid_fields(client, registration):
+    payload = registration | {"name": " ", "email": "broken", "phone": "x"}
+    response = await client.post("/register", json=payload)
+    errors = validation_errors(response, payload["password"])
+    assert {tuple(error["loc"]) for error in errors} == {
+        ("body", "name"),
+        ("body", "email"),
+        ("body", "phone"),
+    }
+
+
+async def test_missing_login_email_does_not_expose_password(client, registration):
+    password = registration["password"]
+    response = await client.post("/login", json={"password": password})
+    (error,) = validation_errors(response, password)
+    assert error["loc"] == ["body", "email"]
+    assert error["type"] == "missing"
+
+
+async def test_malformed_json_does_not_echo_password(client):
+    response = await client.post(
+        "/register",
+        content='{"password": "unparsed-password",',
+        headers={"content-type": "application/json"},
+    )
+    (error,) = validation_errors(response, "unparsed-password")
+    assert error["type"] == "json_invalid"
 
 
 @pytest.mark.parametrize("path", ["/docs", "/openapi.json", "/redoc"])

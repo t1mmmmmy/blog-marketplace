@@ -9,6 +9,8 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.20.1",
+    "boto3>=1.44.23",
+    "boto3-stubs~=1.44.23",
     "dramatiq[rabbitmq]>=2.2.1",
     "email-validator>=2.4.0",
     "fastapi>=0.165.2",
@@ -40,3 +42,10 @@ dev = [
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.coverage.run]
+# Async SQLAlchemy switches greenlets during database calls.
+concurrency = ["thread", "greenlet"]
+
+[tool.coverage.report]
+include_namespace_packages = true

@@ -8,7 +8,6 @@ from blog_marketplace.articles.api.schemas import CategoryCreateSchema, Category
 from blog_marketplace.articles.infrastructure.models import CategoryModel
 from blog_marketplace.articles.services.errors import (
     CategoryConflict,
-    DatabaseConnectionError,
 )
 
 
@@ -23,11 +22,12 @@ async def create_category(data: CategoryCreateSchema, session: AsyncSession):
                 )
             )
     except IntegrityError as e:
-        if e.orig.diag.constraint_name == "ix_categories_lower_name":
-            raise CategoryConflict("Ошибка при создании категории") from e
-        raise DatabaseConnectionError(
-            "Ошибка соединения, повторите попытку позже"
-        ) from e
+        if (
+            e.orig.diag.constraint_name == "ix_categories_lower_name"
+            and e.orig.sqlstate == "23505"
+        ):
+            raise CategoryConflict("Такая категория уже есть") from e
+        raise
 
     return CategoryResponse(
         id=category_id,
@@ -36,15 +36,10 @@ async def create_category(data: CategoryCreateSchema, session: AsyncSession):
 
 
 async def get_categories(session: AsyncSession):
-    try:
-        result = await session.scalars(
-            select(CategoryModel).order_by(CategoryModel.name, CategoryModel.id)
-        )
-        return list(result.all())
-    except IntegrityError as e:
-        raise DatabaseConnectionError(
-            "Ошибка соединения, повторите попытку позже"
-        ) from e
+    result = await session.scalars(
+        select(CategoryModel).order_by(CategoryModel.name, CategoryModel.id)
+    )
+    return list(result.all())
 
 
 async def get_category_by_id(session: AsyncSession, category_id: UUID):

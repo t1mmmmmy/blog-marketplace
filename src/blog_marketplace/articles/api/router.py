@@ -10,7 +10,6 @@ from blog_marketplace.articles.services.categories import (
 )
 from blog_marketplace.articles.services.errors import (
     CategoryConflict,
-    DatabaseConnectionError,
 )
 from blog_marketplace.database import SessionDep
 
@@ -19,12 +18,7 @@ router = APIRouter()
 
 @router.get("/categories", response_model=list[CategoryResponse])
 async def categories(session: SessionDep):
-    try:
-        return await get_categories(session)
-    except CategoryConflict as e:
-        raise HTTPException(status_code=500, detail=str(e))
-    except DatabaseConnectionError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    return await get_categories(session)
 
 
 @router.post("/categories", response_model=CategoryResponse, status_code=201)
@@ -32,9 +26,7 @@ async def create_new_category(data: CategoryCreateSchema, session: SessionDep):
     try:
         return await create_category(data, session)
     except CategoryConflict as e:
-        raise HTTPException(status_code=409, detail=str(e))
-    except DatabaseConnectionError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=409, detail=str(e)) from e
 
 
 @router.get("/categories/{category_id}", response_model=CategoryResponse)
