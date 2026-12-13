@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 
 class CategoryCreateSchema(BaseModel):
@@ -45,3 +45,19 @@ class ArticleResponse(BaseModel):
     author_id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class ArticleListParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category_id: UUID | None = None
+    page_number: int = Field(default=1, ge=1)
+    page_size: int = Field(default=9, ge=1, le=50)
+
+
+class ArticlePage(BaseModel):
+    items: list[ArticleResponse]
+    total: int = Field(ge=0)
+    page_number: int = Field(ge=1)
+    page_size: int = Field(ge=1)
+    total_pages: int = Field(ge=0)

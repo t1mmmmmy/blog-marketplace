@@ -1,16 +1,18 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Form, HTTPException, Query, Request, UploadFile
 
 from blog_marketplace.articles.api.dependencies import StorageDep
 from blog_marketplace.articles.api.schemas import (
     ArticleCreateSchema,
+    ArticleListParams,
+    ArticlePage,
     ArticleResponse,
     CategoryCreateSchema,
     CategoryResponse,
 )
-from blog_marketplace.articles.services.articles import create_article
+from blog_marketplace.articles.services.articles import create_article, get_articles
 from blog_marketplace.articles.services.categories import (
     create_category,
     get_categories,
@@ -70,3 +72,12 @@ async def create_new_article(
         raise HTTPException(status_code=413, detail=str(e)) from e
     except InvalidImage as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@router.get("/articles", response_model=ArticlePage)
+async def get_articles_page(
+    params: Annotated[ArticleListParams, Query()],
+    session: SessionDep,
+    storage: StorageDep,
+):
+    return await get_articles(params, session, storage)

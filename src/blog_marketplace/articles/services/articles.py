@@ -4,10 +4,16 @@ from uuid import UUID, uuid4
 
 from anyio import fail_after
 from fastapi import UploadFile
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from blog_marketplace.articles.api.schemas import ArticleCreateSchema, ArticleResponse
+from blog_marketplace.articles.api.schemas import (
+    ArticleCreateSchema,
+    ArticleListParams,
+    ArticlePage,
+    ArticleResponse,
+)
 from blog_marketplace.articles.infrastructure.models import ArticleModel
 from blog_marketplace.articles.infrastructure.storage import ArticleStorage
 from blog_marketplace.articles.services.categories import get_category_by_id
@@ -28,6 +34,24 @@ async def _cleanup_image(
             "Не удалось удалить изображение %s",
             image_key,
         )
+
+
+def _to_article_response(
+    article: ArticleModel,
+    image_url: str,
+) -> ArticleResponse:
+    result = ArticleResponse(
+        id=article.id,
+        title=article.title,
+        description=article.description,
+        text=article.text,
+        image_url=image_url,
+        category_id=article.category_id,
+        author_id=article.author_id,
+        created_at=article.created_at,
+        updated_at=article.updated_at,
+    )
+    return result
 
 
 async def create_article(
@@ -57,14 +81,7 @@ async def create_article(
         async with session.begin():
             session.add(article)
             await session.flush()
-            result = ArticleResponse(
-                id=article.id,
-                author_id=article.author_id,
-                image_url=image_url,
-                created_at=article.created_at,
-                updated_at=article.updated_at,
-                **data.model_dump(),
-            )
+            result = _to_article_response(article, image_url)
 
             commit_started = True
     except IntegrityError as e:
@@ -88,3 +105,46 @@ async def create_article(
         raise
 
     return result
+
+
+async def get_articles(
+    params: ArticleListParams,
+    session: AsyncSession,
+    storage: ArticleStorage,
+) -> ArticlePage:
+    filters = []
+
+    if params.category_id is not None:
+        filters.append(ArticleModel.category_id == params.category_id)
+
+    async with session.begin():
+        count_stmt = select(func.count()).select_from(ArticleModel).where(*filters)
+        total = (await session.execute(count_stmt)).scalar_one()
+        offset = (params.page_number - 1) * params.page_size
+        total_pages = (total + params.page_size - 1) // params.page_size
+        if offset < total:
+            stmt = (
+                select(ArticleModel)
+                .where(*filters)
+                .order_by(
+                    ArticleModel.created_at.desc(),
+                    ArticleModel.id.desc(),
+                )
+                .offset(offset)
+                .limit(params.page_size)
+            )
+            result = await session.scalars(stmt)
+            articles = result.all()
+        else:
+            articles = []
+    items = []
+    for article in articles:
+        image_url = await storage.get_image_url(article.image_key)
+        items.append(_to_article_response(article, image_url))
+    return ArticlePage(
+        items=items,
+        total=total,
+        page_number=params.page_number,
+        page_size=params.page_size,
+        total_pages=total_pages,
+    )
