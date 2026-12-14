@@ -93,6 +93,33 @@ async def test_create_article(authenticated_client, sessions, s3, form, files, e
     s3.delete_object.assert_not_called()
 
 
+async def test_search_tracks_article_creation_and_edits(
+    authenticated_client, sessions, s3, form, files
+):
+    client = authenticated_client
+    created = await client.post("/articles", data=form, files=files)
+    assert created.status_code == 201
+    article_id = created.json()["id"]
+
+    async def matching_ids(query):
+        response = await client.get("/articles", params={"search": query})
+        assert response.status_code == 200
+        return [item["id"] for item in response.json()["items"]]
+
+    assert await matching_ids("ноутбуки") == [article_id]
+    assert await matching_ids("экраны") == [article_id]
+
+    async with sessions.begin() as session:
+        article = await session.get(ArticleModel, UUID(article_id))
+        article.title = "Как выбрать кофемашину"
+        article.description = "Сравнение капучинаторов"
+        article.text = "Настройки помола"
+
+    assert await matching_ids("ноутбук") == []
+    assert await matching_ids("экраны") == []
+    assert await matching_ids("кофемашина капучинатор помол") == [article_id]
+
+
 async def test_create_article_requires_login(db_client, sessions, s3, form, files):
     response = await db_client.post("/articles", data=form, files=files)
     assert response.status_code == 401

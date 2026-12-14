@@ -1,7 +1,8 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Index, func
+from sqlalchemy import Computed, DateTime, ForeignKey, Index, func
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from blog_marketplace.db_base import Base
@@ -39,6 +40,18 @@ class ArticleModel(Base):
         onupdate=func.now(),
         nullable=False,
     )
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed(
+            "setweight(to_tsvector('russian', coalesce(title, '')), 'A')"
+            "||"
+            "setweight(to_tsvector('russian', coalesce(description, '')), 'B')"
+            "||"
+            "setweight(to_tsvector('russian', coalesce(text, '')), 'C')",
+            persisted=True,
+        ),
+        deferred=True,
+    )
 
     __table_args__ = (
         Index(
@@ -51,5 +64,10 @@ class ArticleModel(Base):
             "category_id",
             "created_at",
             "id",
+        ),
+        Index(
+            "ix_articles_search_vector",
+            "search_vector",
+            postgresql_using="gin",
         ),
     )

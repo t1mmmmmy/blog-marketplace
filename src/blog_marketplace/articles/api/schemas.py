@@ -53,6 +53,18 @@ class ArticleListParams(BaseModel):
     category_id: UUID | None = None
     page_number: int = Field(default=1, ge=1)
     page_size: int = Field(default=9, ge=1, le=50)
+    search: (
+        Annotated[
+            str,
+            StringConstraints(
+                strip_whitespace=True,
+                min_length=1,
+                max_length=200,
+                pattern=r"^[^\x00]+$",
+            ),
+        ]
+        | None
+    ) = None
 
 
 class ArticlePage(BaseModel):

@@ -176,6 +176,12 @@ async def test_page_size_boundaries(articles_client):
         ("page_size", 51, "less_than_equal"),
         ("page_size", "abc", "int_parsing"),
         ("category_id", "not-a-uuid", "uuid_parsing"),
+        pytest.param("search", "", "string_too_short", id="empty-search"),
+        pytest.param("search", " \t ", "string_too_short", id="blank-search"),
+        pytest.param("search", "я" * 201, "string_too_long", id="long-search"),
+        pytest.param(
+            "search", "ноут\x00бук", "string_pattern_mismatch", id="nul-search"
+        ),
         ("page", 2, "extra_forbidden"),
     ],
 )

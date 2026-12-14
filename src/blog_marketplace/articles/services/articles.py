@@ -113,9 +113,24 @@ async def get_articles(
     storage: ArticleStorage,
 ) -> ArticlePage:
     filters = []
+    ordering = [
+        ArticleModel.created_at.desc(),
+        ArticleModel.id.desc(),
+    ]
 
     if params.category_id is not None:
         filters.append(ArticleModel.category_id == params.category_id)
+    if params.search is not None:
+        query = func.websearch_to_tsquery(
+            "russian",
+            params.search,
+        )
+        filters.append(ArticleModel.search_vector.bool_op("@@")(query))
+        rank = func.ts_rank_cd(
+            ArticleModel.search_vector,
+            query,
+        )
+        ordering.insert(0, rank.desc())
 
     async with session.begin():
         count_stmt = select(func.count()).select_from(ArticleModel).where(*filters)
@@ -126,10 +141,7 @@ async def get_articles(
             stmt = (
                 select(ArticleModel)
                 .where(*filters)
-                .order_by(
-                    ArticleModel.created_at.desc(),
-                    ArticleModel.id.desc(),
-                )
+                .order_by(*ordering)
                 .offset(offset)
                 .limit(params.page_size)
             )
