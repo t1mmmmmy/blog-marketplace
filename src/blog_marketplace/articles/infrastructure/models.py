@@ -39,3 +39,17 @@ class ArticleModel(Base):
         onupdate=func.now(),
         nullable=False,
     )
+
+    __table_args__ = (
+        Index(
+            "ix_articles_created_at_id",
+            "created_at",
+            "id",
+        ),
+        Index(
+            "ix_articles_category_created_at_id",
+            "category_id",
+            "created_at",
+            "id",
+        ),
+    )
