@@ -9,16 +9,23 @@ from blog_marketplace.articles.api.schemas import (
     ArticleListParams,
     ArticlePage,
     ArticleResponse,
+    ArticleUpdateSchema,
     CategoryCreateSchema,
     CategoryResponse,
 )
-from blog_marketplace.articles.services.articles import create_article, get_articles
+from blog_marketplace.articles.services.articles import (
+    create_article,
+    get_articles,
+    update_article,
+)
 from blog_marketplace.articles.services.categories import (
     create_category,
     get_categories,
     get_category_by_id,
 )
 from blog_marketplace.articles.services.errors import (
+    ArticleForbidden,
+    ArticleNotFound,
     CategoryConflict,
     CategoryNotFound,
     ImageTooLarge,
@@ -81,3 +88,32 @@ async def get_articles_page(
     storage: StorageDep,
 ):
     return await get_articles(params, session, storage)
+
+
+@router.patch("/articles/{article_id}", response_model=ArticleResponse)
+async def edit_article(
+    article_id: UUID,
+    request: Request,
+    data: Annotated[
+        ArticleUpdateSchema,
+        Form(media_type="multipart/form-data"),
+    ],
+    session: SessionDep,
+    storage: StorageDep,
+) -> ArticleResponse:
+    try:
+        return await update_article(
+            article_id=article_id,
+            author_id=request.state.user_id,
+            data=data,
+            session=session,
+            storage=storage,
+        )
+    except (ArticleNotFound, CategoryNotFound) as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ArticleForbidden as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except ImageTooLarge as e:
+        raise HTTPException(status_code=413, detail=str(e)) from e
+    except InvalidImage as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e

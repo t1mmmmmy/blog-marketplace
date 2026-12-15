@@ -1,4 +1,5 @@
-from asyncio import to_thread
+import logging
+from asyncio import CancelledError, to_thread
 from contextlib import contextmanager
 from dataclasses import dataclass
 from io import BytesIO
@@ -23,6 +24,8 @@ from blog_marketplace.articles.services.errors import (
 
 if TYPE_CHECKING:
     from types_aiobotocore_s3 import S3Client
+
+logger = logging.getLogger(__name__)
 
 MAX_IMAGE_SIZE = 1024 * 1024 * 5
 MAX_IMAGE_PIXELS = 16_000_000
@@ -86,13 +89,20 @@ class ArticleStorage:
 
         image_key = f"articles/{uuid4().hex}.{extension}"
 
-        with _handle_storage_errors():
-            await self.internal.upload_fileobj(
-                Fileobj=BytesIO(data),
-                Bucket=self.bucket,
-                Key=image_key,
-                ExtraArgs={"ContentType": content_type},
+        try:
+            with _handle_storage_errors():
+                await self.internal.upload_fileobj(
+                    Fileobj=BytesIO(data),
+                    Bucket=self.bucket,
+                    Key=image_key,
+                    ExtraArgs={"ContentType": content_type},
+                )
+        except (StorageUnavailable, CancelledError):
+            logger.exception(
+                "Неизвестен результат загрузки изображения %s",
+                image_key,
             )
+            raise
 
         return image_key
 

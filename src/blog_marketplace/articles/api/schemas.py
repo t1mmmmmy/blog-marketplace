@@ -1,7 +1,8 @@
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Self
 from uuid import UUID
 
+from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 
@@ -73,3 +74,45 @@ class ArticlePage(BaseModel):
     page_number: int = Field(ge=1)
     page_size: int = Field(ge=1)
     total_pages: int = Field(ge=0)
+
+
+class ArticleUpdateSchema(BaseModel):
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        str_min_length=1,
+        extra="forbid",
+    )
+
+    title: str | None = None
+    description: str | None = None
+    text: str | None = None
+    category_id: UUID | None = None
+    image: UploadFile | None = None
+    clear_description: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def check_null_bytes(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            for field, value in data.items():
+                if isinstance(value, str) and "\x00" in value:
+                    raise ValueError(f"Поле {field} содержит недопустимый символ")
+        return data
+
+    @model_validator(mode="after")
+    def check_request_body(self) -> Self:
+        if self.clear_description and self.description is not None:
+            raise ValueError("Нельзя менять описание и очищать одновременно")
+
+        fields = (
+            self.title,
+            self.description,
+            self.text,
+            self.category_id,
+            self.image,
+        )
+
+        if not self.clear_description and all(value is None for value in fields):
+            raise ValueError("Запрос должен содержать хотя бы одно изменение")
+
+        return self

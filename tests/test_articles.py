@@ -1,13 +1,9 @@
 from datetime import datetime
-from io import BytesIO
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
-from PIL import Image
 from pydantic import ValidationError
 from sqlalchemy import delete, select
 
@@ -16,16 +12,6 @@ from blog_marketplace.articles.infrastructure.models import ArticleModel, Catego
 from blog_marketplace.articles.services.errors import StorageUnavailable
 
 pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def s3(client, monkeypatch):
-    from blog_marketplace.app import app
-
-    # Keep the real lifespan, storage dependency and public URL signer.
-    internal = SimpleNamespace(upload_fileobj=AsyncMock(), delete_object=AsyncMock())
-    monkeypatch.setattr(app.state.storage, "internal", internal)
-    return internal
 
 
 @pytest.fixture
@@ -38,13 +24,6 @@ async def form(sessions):
         "text": "  Сравните экраны.  ",
         "category_id": str(category_id),
     }
-
-
-@pytest.fixture
-def files():
-    with Image.new("RGB", (4, 4)) as image, BytesIO() as buffer:
-        image.save(buffer, format="PNG")
-        return {"image": ("photo.png", buffer.getvalue(), "image/png")}
 
 
 async def assert_no_articles(sessions):
@@ -94,7 +73,7 @@ async def test_create_article(authenticated_client, sessions, s3, form, files, e
 
 
 async def test_search_tracks_article_creation_and_edits(
-    authenticated_client, sessions, s3, form, files
+    authenticated_client, s3, form, files
 ):
     client = authenticated_client
     created = await client.post("/articles", data=form, files=files)
@@ -109,11 +88,15 @@ async def test_search_tracks_article_creation_and_edits(
     assert await matching_ids("ноутбуки") == [article_id]
     assert await matching_ids("экраны") == [article_id]
 
-    async with sessions.begin() as session:
-        article = await session.get(ArticleModel, UUID(article_id))
-        article.title = "Как выбрать кофемашину"
-        article.description = "Сравнение капучинаторов"
-        article.text = "Настройки помола"
+    edited = await client.patch(
+        f"/articles/{article_id}",
+        data={
+            "title": "Как выбрать кофемашину",
+            "description": "Сравнение капучинаторов",
+            "text": "Настройки помола",
+        },
+    )
+    assert edited.status_code == 200
 
     assert await matching_ids("ноутбук") == []
     assert await matching_ids("экраны") == []

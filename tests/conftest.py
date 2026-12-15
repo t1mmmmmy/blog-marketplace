@@ -4,10 +4,14 @@ import secrets
 import subprocess
 import sys
 import time
+from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import psycopg
 import pytest
+from PIL import Image
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
@@ -134,6 +138,23 @@ async def authenticated_client(db_client, registration):
     login = await db_client.post("/login", json=credentials)
     assert login.status_code == 200
     return db_client
+
+
+@pytest.fixture
+def s3(client, monkeypatch):
+    from blog_marketplace.app import app
+
+    # Keep the real lifespan, storage dependency and public URL signer.
+    internal = SimpleNamespace(upload_fileobj=AsyncMock(), delete_object=AsyncMock())
+    monkeypatch.setattr(app.state.storage, "internal", internal)
+    return internal
+
+
+@pytest.fixture
+def files():
+    with Image.new("RGB", (4, 4)) as image, BytesIO() as buffer:
+        image.save(buffer, format="PNG")
+        return {"image": ("photo.png", buffer.getvalue(), "image/png")}
 
 
 @pytest.fixture

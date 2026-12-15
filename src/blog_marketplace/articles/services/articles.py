@@ -13,11 +13,16 @@ from blog_marketplace.articles.api.schemas import (
     ArticleListParams,
     ArticlePage,
     ArticleResponse,
+    ArticleUpdateSchema,
 )
-from blog_marketplace.articles.infrastructure.models import ArticleModel
+from blog_marketplace.articles.infrastructure.models import ArticleModel, CategoryModel
 from blog_marketplace.articles.infrastructure.storage import ArticleStorage
 from blog_marketplace.articles.services.categories import get_category_by_id
-from blog_marketplace.articles.services.errors import CategoryNotFound
+from blog_marketplace.articles.services.errors import (
+    ArticleForbidden,
+    ArticleNotFound,
+    CategoryNotFound,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +59,14 @@ def _to_article_response(
     return result
 
 
+def _check_constraint_category_fkey(e: IntegrityError) -> None:
+    if (
+        e.orig.sqlstate == "23503"
+        and e.orig.diag.constraint_name == "articles_category_id_fkey"
+    ):
+        raise CategoryNotFound("Категория не найдена") from e
+
+
 async def create_article(
     data: ArticleCreateSchema,
     image: UploadFile,
@@ -87,11 +100,7 @@ async def create_article(
     except IntegrityError as e:
         await _cleanup_image(storage, image_key)
 
-        if (
-            e.orig.sqlstate == "23503"
-            and e.orig.diag.constraint_name == "articles_category_id_fkey"
-        ):
-            raise CategoryNotFound("Категория не найдена") from e
+        _check_constraint_category_fkey(e)
 
         raise
     except (Exception, CancelledError):
@@ -160,3 +169,113 @@ async def get_articles(
         page_size=params.page_size,
         total_pages=total_pages,
     )
+
+
+async def update_article(
+    article_id: UUID,
+    author_id: UUID,
+    data: ArticleUpdateSchema,
+    session: AsyncSession,
+    storage: ArticleStorage,
+) -> ArticleResponse:
+    old_image_key: str | None = None
+    new_image_key: str | None = None
+    commit_started = False
+    stmt = (
+        select(ArticleModel)
+        .where(ArticleModel.id == article_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    try:
+        if data.image is not None:
+            async with session.begin():
+                stmt_check = select(
+                    ArticleModel.author_id,
+                    ArticleModel.category_id,
+                ).where(ArticleModel.id == article_id)
+                result = await session.execute(stmt_check)
+                row = result.one_or_none()
+                if row is None:
+                    raise ArticleNotFound("Статья не найдена")
+
+                if row.author_id != author_id:
+                    raise ArticleForbidden("Недостаточно прав на изменение")
+
+                if data.category_id is not None and data.category_id != row.category_id:
+                    category = await get_category_by_id(session, data.category_id)
+
+                    if category is None:
+                        raise CategoryNotFound("Категория не найдена")
+
+            new_image_key = await storage.upload_image(data.image)
+
+        async with session.begin():
+            result = await session.execute(stmt)
+            article = result.scalar_one_or_none()
+
+            if article is None:
+                raise ArticleNotFound("Статья не найдена")
+
+            if article.author_id != author_id:
+                raise ArticleForbidden("Недостаточно прав на изменение")
+
+            update_data = data.model_dump(
+                exclude_unset=True,
+                exclude_none=True,
+                include={"title", "description", "text", "category_id"},
+            )
+
+            if data.clear_description:
+                update_data["description"] = None
+
+            if "category_id" in update_data:
+                new_category_id = update_data["category_id"]
+                if new_category_id != article.category_id:
+                    category = await session.get(
+                        CategoryModel,
+                        new_category_id,
+                        populate_existing=True,
+                    )
+                    if category is None:
+                        raise CategoryNotFound(
+                            f"Категория {new_category_id} не найдена"
+                        )
+
+            for field, value in update_data.items():
+                setattr(article, field, value)
+
+            if new_image_key is not None:
+                old_image_key = article.image_key
+                article.image_key = new_image_key
+
+            await session.flush()
+            await session.refresh(article, attribute_names=["updated_at"])
+
+            image_url = await storage.get_image_url(article.image_key)
+            result = _to_article_response(article, image_url)
+
+            commit_started = True
+    except IntegrityError as e:
+        if new_image_key is not None:
+            await _cleanup_image(storage, new_image_key)
+
+        _check_constraint_category_fkey(e)
+        raise
+    except (Exception, CancelledError):
+        if new_image_key is not None:
+            if commit_started is False:
+                await _cleanup_image(storage, new_image_key)
+            else:
+                logger.exception(
+                    "Неизвестен результат обновления статьи %s, old_key=%s, new_key=%s",
+                    article_id,
+                    old_image_key,
+                    new_image_key,
+                )
+        raise
+
+    if old_image_key is not None and old_image_key != new_image_key:
+        await _cleanup_image(storage, old_image_key)
+
+    return result

@@ -16,3 +16,11 @@ class InvalidImage(Exception):
 
 class StorageUnavailable(Exception):
     pass
+
+
+class ArticleNotFound(Exception):
+    pass
+
+
+class ArticleForbidden(Exception):
+    pass
