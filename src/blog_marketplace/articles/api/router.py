@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Form, HTTPException, Query, Request, Response, UploadFile
 
 from blog_marketplace.articles.api.dependencies import StorageDep
 from blog_marketplace.articles.api.schemas import (
@@ -15,6 +15,7 @@ from blog_marketplace.articles.api.schemas import (
 )
 from blog_marketplace.articles.services.articles import (
     create_article,
+    delete_article,
     get_articles,
     update_article,
 )
@@ -117,3 +118,23 @@ async def edit_article(
         raise HTTPException(status_code=413, detail=str(e)) from e
     except InvalidImage as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@router.delete("/articles/{article_id}", status_code=204)
+async def remove_article(
+    article_id: UUID,
+    request: Request,
+    session: SessionDep,
+) -> Response:
+    try:
+        await delete_article(
+            article_id=article_id,
+            author_id=request.state.user_id,
+            session=session,
+        )
+    except ArticleNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ArticleForbidden as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+
+    return Response(status_code=204)

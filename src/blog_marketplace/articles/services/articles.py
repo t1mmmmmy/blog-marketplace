@@ -15,7 +15,11 @@ from blog_marketplace.articles.api.schemas import (
     ArticleResponse,
     ArticleUpdateSchema,
 )
-from blog_marketplace.articles.infrastructure.models import ArticleModel, CategoryModel
+from blog_marketplace.articles.infrastructure.models import (
+    ArticleModel,
+    CategoryModel,
+    DeletedArticleModel,
+)
 from blog_marketplace.articles.infrastructure.storage import ArticleStorage
 from blog_marketplace.articles.services.categories import get_category_by_id
 from blog_marketplace.articles.services.errors import (
@@ -56,6 +60,24 @@ def _to_article_response(
         created_at=article.created_at,
         updated_at=article.updated_at,
     )
+    return result
+
+
+def _to_deleted_article(
+    article: ArticleModel,
+) -> DeletedArticleModel:
+    result = DeletedArticleModel(
+        id=article.id,
+        title=article.title,
+        description=article.description,
+        text=article.text,
+        category_id=article.category_id,
+        author_id=article.author_id,
+        image_key=article.image_key,
+        created_at=article.created_at,
+        updated_at=article.updated_at,
+    )
+
     return result
 
 
@@ -279,3 +301,27 @@ async def update_article(
         await _cleanup_image(storage, old_image_key)
 
     return result
+
+
+async def delete_article(
+    article_id: UUID,
+    author_id: UUID,
+    session: AsyncSession,
+) -> None:
+    stmt = (
+        select(ArticleModel)
+        .where(ArticleModel.id == article_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    async with session.begin():
+        result = await session.execute(stmt)
+        article = result.scalar_one_or_none()
+        if article is None:
+            raise ArticleNotFound("Статья не найдена")
+        if article.author_id != author_id:
+            raise ArticleForbidden("Недостаточно прав")
+        deleted_article = _to_deleted_article(article)
+        session.add(deleted_article)
+        await session.flush()
+        await session.delete(article)

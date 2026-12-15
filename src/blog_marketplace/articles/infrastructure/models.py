@@ -71,3 +71,28 @@ class ArticleModel(Base):
             postgresql_using="gin",
         ),
     )
+
+
+class DeletedArticleModel(Base):
+    __tablename__ = "deleted_articles"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(nullable=False)
+    description: Mapped[str | None] = mapped_column(nullable=True)
+    text: Mapped[str] = mapped_column(nullable=False)
+    category_id: Mapped[UUID] = mapped_column(nullable=False)
+    author_id: Mapped[UUID] = mapped_column(nullable=False)
+    image_key: Mapped[str] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+    deleted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
